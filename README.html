@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PathWatch — macOS LPE Vulnerability Hunter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700&family=Barlow:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #090b0d;
+    --bg2:       #0d1014;
+    --bg3:       #111518;
+    --border:    #1e2830;
+    --border2:   #253040;
+    --amber:     #e8a020;
+    --amber-dim: #7a5210;
+    --amber-glow:#e8a02022;
+    --red:       #c0392b;
+    --red-dim:   #7a1f18;
+    --red-glow:  #c0392b18;
+    --green:     #27ae60;
+    --green-dim: #1a6e3e;
+    --green-glow:#27ae6018;
+    --cyan:      #16a7c4;
+    --cyan-dim:  #0e6a7e;
+    --yellow:    #f0c040;
+    --text:      #c8d4dc;
+    --text-dim:  #5a6870;
+    --text-bright:#eaf0f4;
+    --mono:      'Share Tech Mono', monospace;
+    --display:   'Barlow Condensed', sans-serif;
+    --body:      'Barlow', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    font-weight: 300;
+    line-height: 1.7;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Scanline overlay ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.07) 2px,
+      rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── Grid background ── */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(22,167,196,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(22,167,196,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Layout ── */
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 2rem 6rem;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative;
+    padding: 4rem 0 3rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 3rem;
+    overflow: hidden;
+  }
+
+  .header-glow {
+    position: absolute;
+    top: -60px; left: -80px;
+    width: 500px; height: 300px;
+    background: radial-gradient(ellipse, rgba(232,160,32,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .tlp-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    color: #090b0d;
+    background: var(--amber);
+    padding: 0.2em 0.7em;
+    margin-bottom: 1.5rem;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+    animation: fadeIn 0.5s ease both;
+  }
+
+  .tool-id {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.5rem;
+    animation: fadeIn 0.6s ease 0.1s both;
+  }
+
+  h1 {
+    font-family: var(--display);
+    font-size: clamp(3rem, 8vw, 5.5rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 0.95;
+    color: var(--text-bright);
+    animation: slideUp 0.7s ease 0.15s both;
+  }
+
+  h1 span {
+    color: var(--amber);
+    display: block;
+  }
+
+  .tagline {
+    font-family: var(--display);
+    font-size: 1.1rem;
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin-top: 1rem;
+    text-transform: uppercase;
+    animation: fadeIn 0.8s ease 0.3s both;
+  }
+
+  .meta-row {
+    display: flex;
+    gap: 2rem;
+    margin-top: 2rem;
+    flex-wrap: wrap;
+    animation: fadeIn 0.8s ease 0.4s both;
+  }
+
+  .meta-item {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+  }
+
+  .meta-item .label { color: var(--cyan); }
+
+  /* ── Section headers ── */
+  .section {
+    margin-bottom: 3rem;
+    animation: fadeIn 0.6s ease both;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-num {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--amber);
+    letter-spacing: 0.1em;
+    min-width: 2.5rem;
+  }
+
+  h2 {
+    font-family: var(--display);
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-bright);
+    text-transform: uppercase;
+  }
+
+  h3 {
+    font-family: var(--display);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--cyan);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: 1.5rem 0 0.75rem;
+  }
+
+  p {
+    font-size: 0.92rem;
+    color: var(--text);
+    margin-bottom: 0.8rem;
+    max-width: 72ch;
+  }
+
+  /* ── Alert box ── */
+  .alert {
+    border-left: 3px solid var(--amber);
+    background: var(--amber-glow);
+    padding: 1rem 1.2rem;
+    margin: 1.5rem 0;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--amber);
+    line-height: 1.6;
+    position: relative;
+  }
+
+  .alert::before {
+    content: '! ';
+    font-weight: bold;
+  }
+
+  /* ── Detection table ── */
+  .detect-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin: 1.5rem 0;
+    font-size: 0.82rem;
+  }
+
+  .detect-row {
+    display: contents;
+  }
+
+  .detect-row:first-child .detect-cell {
+    background: var(--bg3);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.6rem 1rem;
+  }
+
+  .detect-cell {
+    background: var(--bg2);
+    padding: 0.65rem 1rem;
+    border: none;
+    transition: background 0.15s;
+  }
+
+  .detect-row:not(:first-child):hover .detect-cell {
+    background: var(--bg3);
+  }
+
+  .detect-cell:first-child {
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    color: var(--text-bright);
+    border-right: 1px solid var(--border);
+  }
+
+  .detect-cell:last-child {
+    color: var(--text-dim);
+    font-size: 0.8rem;
+  }
+
+  /* ── Severity pills ── */
+  .sev {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+    padding: 0.15em 0.5em;
+    clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+    vertical-align: middle;
+    margin-right: 0.3em;
+  }
+
+  .sev-critical { background: var(--red);      color: #fff; }
+  .sev-high     { background: var(--amber);     color: #090b0d; }
+  .sev-medium   { background: var(--yellow);    color: #090b0d; }
+  .sev-low      { background: var(--green);     color: #fff; }
+  .sev-info     { background: var(--border2);   color: var(--text); }
+
+  /* ── Module cards ── */
+  .module-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin: 1.5rem 0;
+  }
+
+  .module-card {
+    background: var(--bg2);
+    padding: 1.4rem;
+    transition: background 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .module-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--border2);
+    transition: background 0.2s;
+  }
+
+  .module-card:hover { background: var(--bg3); }
+  .module-card:hover::before { background: var(--amber); }
+
+  .module-num {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--amber-dim);
+    letter-spacing: 0.15em;
+    margin-bottom: 0.5rem;
+    display: block;
+  }
+
+  .module-name {
+    font-family: var(--display);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+
+  .module-method {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--cyan);
+    display: block;
+    margin-bottom: 0.75rem;
+  }
+
+  .module-desc {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+
+  .module-root {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--red);
+    margin-top: 0.75rem;
+    display: block;
+  }
+
+  /* ── Code blocks ── */
+  .code-block {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--border2);
+    padding: 1.2rem 1.4rem;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    line-height: 1.8;
+    color: var(--text);
+    margin: 1rem 0;
+    position: relative;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .code-block .comment { color: var(--text-dim); }
+  .code-block .cmd     { color: var(--amber); }
+  .code-block .flag    { color: var(--cyan); }
+  .code-block .path    { color: var(--green); }
+  .code-block .label   {
+    color: var(--text-dim);
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+
+  .code-tag {
+    position: absolute;
+    top: 0.6rem; right: 0.8rem;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  /* ── Symbol API table ── */
+  .api-list {
+    margin: 1rem 0;
+  }
+
+  .api-item {
+    display: grid;
+    grid-template-columns: 220px 70px 1fr;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 0.55rem 0;
+    align-items: baseline;
+    transition: background 0.12s;
+  }
+
+  .api-item:hover { background: var(--bg2); }
+
+  .api-sym {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--text-bright);
+    padding-right: 1rem;
+  }
+
+  .api-desc {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+  }
+
+  /* ── Workflow steps ── */
+  .steps {
+    counter-reset: step;
+    margin: 1.5rem 0;
+  }
+
+  .step {
+    counter-increment: step;
+    display: flex;
+    gap: 1.2rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+
+  .step-num {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--bg);
+    background: var(--amber-dim);
+    min-width: 1.6rem;
+    height: 1.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+  }
+
+  .step-num::after { content: counter(step, decimal-leading-zero); }
+
+  .step-content { flex: 1; }
+
+  .step-title {
+    font-family: var(--display);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 0.3rem;
+  }
+
+  .step-body {
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+
+  .step-body code {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--amber);
+    background: var(--amber-glow);
+    padding: 0.1em 0.35em;
+  }
+
+  /* ── Limitations ── */
+  .limit-list {
+    list-style: none;
+    margin: 1rem 0;
+  }
+
+  .limit-list li {
+    padding: 0.5rem 0 0.5rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.84rem;
+    color: var(--text-dim);
+    position: relative;
+  }
+
+  .limit-list li::before {
+    content: '─';
+    position: absolute;
+    left: 0;
+    color: var(--border2);
+    font-family: var(--mono);
+  }
+
+  /* ── References ── */
+  .ref-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin: 1.5rem 0;
+  }
+
+  .ref-item {
+    background: var(--bg2);
+    padding: 0.8rem 1rem;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+  }
+
+  .ref-id   { color: var(--amber); display: block; margin-bottom: 0.2rem; }
+  .ref-desc { color: var(--text-dim); font-size: 0.68rem; }
+
+  /* ── Footer ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2rem 0;
+    margin-top: 4rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .footer-tool {
+    font-family: var(--display);
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--border2);
+    letter-spacing: 0.05em;
+  }
+
+  .footer-meta {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    text-align: right;
+    line-height: 1.8;
+  }
+
+  /* ── Animations ── */
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .section:nth-child(1) { animation-delay: 0.5s; }
+  .section:nth-child(2) { animation-delay: 0.6s; }
+  .section:nth-child(3) { animation-delay: 0.7s; }
+  .section:nth-child(4) { animation-delay: 0.8s; }
+  .section:nth-child(5) { animation-delay: 0.9s; }
+  .section:nth-child(6) { animation-delay: 1.0s; }
+  .section:nth-child(7) { animation-delay: 1.1s; }
+  .section:nth-child(8) { animation-delay: 1.2s; }
+
+  /* ── Nav sidebar ── */
+  .nav {
+    position: fixed;
+    right: 2rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    z-index: 100;
+  }
+
+  .nav-dot {
+    width: 6px;
+    height: 6px;
+    background: var(--border2);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    transition: background 0.2s, transform 0.2s;
+    cursor: pointer;
+    text-decoration: none;
+    display: block;
+  }
+
+  .nav-dot:hover, .nav-dot.active {
+    background: var(--amber);
+    transform: scale(1.6);
+  }
+
+  @media (max-width: 900px) { .nav { display: none; } }
+  @media (max-width: 640px) {
+    .detect-grid { grid-template-columns: 1fr; }
+    .api-item { grid-template-columns: 1fr; gap: 0.2rem; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Page navigation">
+  <a class="nav-dot" href="#overview"    title="Overview"></a>
+  <a class="nav-dot" href="#modules"     title="Modules"></a>
+  <a class="nav-dot" href="#detection"   title="Detection"></a>
+  <a class="nav-dot" href="#usage"       title="Usage"></a>
+  <a class="nav-dot" href="#workflow"    title="Workflow"></a>
+  <a class="nav-dot" href="#limitations" title="Limitations"></a>
+  <a class="nav-dot" href="#refs"        title="References"></a>
+</nav>
+
+<div class="wrap">
+
+  <!-- ── HEADER ─────────────────────────────────────────────────────────── -->
+  <header id="overview">
+    <div class="header-glow"></div>
+    <div class="tlp-badge">TLP:WHITE</div>
+    <div class="tool-id">PATHWATCH v1.0 &nbsp;·&nbsp; OFFENSIVE SECURITY TOOLING</div>
+    <h1>Path<span>Watch</span></h1>
+    <p class="tagline">macOS Path Handling LPE Vulnerability Hunter</p>
+    <div class="meta-row">
+      <span class="meta-item"><span class="label">CVE CLASS</span> CVE-2026-20614</span>
+      <span class="meta-item"><span class="label">PLATFORM</span> macOS 12+</span>
+      <span class="meta-item"><span class="label">RUNTIME</span> Python 3.10+</span>
+      <span class="meta-item"><span class="label">PRIVILEGE</span> Partial root (runtime only)</span>
+    </div>
+  </header>
+
+  <!-- ── OVERVIEW ───────────────────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-header">
+      <span class="section-num">00</span>
+      <h2>Overview</h2>
+    </div>
+
+    <p>PathWatch hunts for the vulnerability class responsible for CVE-2026-20614 and its predecessors — privileged macOS components that handle paths without proper canonicalisation, enabling TOCTOU races, symlink following, and path traversal attacks that result in local privilege escalation to root.</p>
+
+    <p>The tool operates across four detection layers: static binary analysis, XPC surface enumeration, risk-profile scoring, and live runtime monitoring via <code style="font-family:var(--mono);font-size:0.8em;color:var(--amber)">fs_usage</code>. It does not execute target binaries or require external dependencies beyond Xcode CLT.</p>
+
+    <div class="alert">Apple's advisory language for this CVE class is deliberately minimal — "A path handling issue was addressed with improved validation." PathWatch gives you the technical ground truth Apple's advisory omits.</div>
+  </section>
+
+  <!-- ── MODULES ────────────────────────────────────────────────────────── -->
+  <section class="section" id="modules">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <h2>Detection Modules</h2>
+    </div>
+
+    <div class="module-grid">
+      <div class="module-card">
+        <span class="module-num">MODULE / 01</span>
+        <span class="module-name">Static Analysis</span>
+        <span class="module-method">nm · strings · otool</span>
+        <p class="module-desc">Symbol table scanning of all SUID/SGID, LaunchDaemon, and PrivilegedHelperTool binaries for dangerous API patterns. Absence detection for missing canonicalisation functions. Linked library audit.</p>
+      </div>
+      <div class="module-card">
+        <span class="module-num">MODULE / 02</span>
+        <span class="module-name">XPC Surface Audit</span>
+        <span class="module-method">codesign · launchctl · plistlib</span>
+        <p class="module-desc">Enumerates privileged helpers and XPC services. Checks for missing <code style="font-family:var(--mono);font-size:0.8em;color:var(--amber)">SMAuthorizedClients</code> restrictions, absent Hardened Runtime, and path-like string parameters in the XPC interface.</p>
+      </div>
+      <div class="module-card">
+        <span class="module-num">MODULE / 03</span>
+        <span class="module-name">Symlink Probe</span>
+        <span class="module-method">Risk profile scoring</span>
+        <p class="module-desc">Scores binaries on the conjunction of: presence of check ops (stat/access), use ops (open/fopen), absence of realpath(), and references to world-writable paths. Non-destructive — no execution.</p>
+      </div>
+      <div class="module-card">
+        <span class="module-num">MODULE / 04</span>
+        <span class="module-name">Runtime Monitor</span>
+        <span class="module-method">fs_usage syscall correlation</span>
+        <p class="module-desc">Live monitoring of file system operations by root processes. Detects stat→open TOCTOU windows, open() without O_NOFOLLOW on writable paths, and chown/chmod on attacker-influenceable paths.</p>
+        <span class="module-root">⚠ Requires root (sudo)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── DETECTION SURFACE ─────────────────────────────────────────────── -->
+  <section class="section" id="detection">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <h2>Detection Surface</h2>
+    </div>
+
+    <h3>Dangerous API Patterns</h3>
+
+    <div class="api-list">
+      <div class="api-item" style="color:var(--text-dim);font-size:0.65rem;font-family:var(--mono);letter-spacing:0.08em;border-bottom:1px solid var(--border2)">
+        <span>SYMBOL</span>
+        <span>SEVERITY</span>
+        <span>RATIONALE</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">_access()</span>
+        <span><span class="sev sev-high">HIGH</span></span>
+        <span class="api-desc">Classic TOCTOU — check-then-use window between access() and subsequent open()</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">_stat() / _lstat()</span>
+        <span><span class="sev sev-medium">MED</span></span>
+        <span class="api-desc">TOCTOU if open() follows without O_NOFOLLOW. lstat() intent may not be honoured.</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">_open() / _fopen()</span>
+        <span><span class="sev sev-medium">MED</span></span>
+        <span class="api-desc">May follow symlinks in world-writable paths. fopen() has no O_NOFOLLOW equivalent.</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">copyItemAtPath:</span>
+        <span><span class="sev sev-high">HIGH</span></span>
+        <span class="api-desc">NSFileManager follows symlinks at source and destination. Common in privileged installers.</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">moveItemAtPath:</span>
+        <span><span class="sev sev-high">HIGH</span></span>
+        <span class="api-desc">Symlink following in source/dest. Prefer rename(2) with O_NOFOLLOW-opened fds.</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">removeItemAtPath:</span>
+        <span><span class="sev sev-high">HIGH</span></span>
+        <span class="api-desc">rmdir/unlink on attacker-symlinked path. Use unlinkat(fd, name) relative to parent fd.</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">_chown() / _chmod()</span>
+        <span><span class="sev sev-high">HIGH</span></span>
+        <span class="api-desc">LPE primitive if path is attacker-controlled. Always use fchown(fd) / fchmod(fd).</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">_mktemp() / _tmpnam()</span>
+        <span><span class="sev sev-high">HIGH</span></span>
+        <span class="api-desc">Inherently racy. Race between creation and first use. Replace with mkstemp().</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">xpc_dictionary_get_string</span>
+        <span><span class="sev sev-medium">MED</span></span>
+        <span class="api-desc">Path from untrusted XPC caller. Must be canonicalised before privileged use.</span>
+      </div>
+      <div class="api-item">
+        <span class="api-sym">AuthorizationExecuteWithPrivileges</span>
+        <span><span class="sev sev-high">HIGH</span></span>
+        <span class="api-desc">Deprecated LPE vector. Path argument to root process is attacker-controllable.</span>
+      </div>
+    </div>
+
+    <h3>Absence Indicators</h3>
+    <p>A binary that handles path input but lacks <code style="font-family:var(--mono);font-size:0.8em;color:var(--amber)">realpath()</code> is flagged as a canonicalisation failure — paths are being used verbatim without resolving symlinks or normalising traversal sequences.</p>
+
+    <h3>World-Writable Path Monitoring</h3>
+    <div class="detect-grid">
+      <div class="detect-row">
+        <div class="detect-cell">Path</div>
+        <div class="detect-cell">Risk</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell">/tmp &nbsp;/private/tmp</div>
+        <div class="detect-cell">Attacker-writable, no sticky bit enforcement across privilege boundary</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell">/var/tmp &nbsp;/private/var/tmp</div>
+        <div class="detect-cell">Persists across reboots. Preferred for race condition setup.</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell">/var/folders</div>
+        <div class="detect-cell">Per-user temp storage. Can be used to plant symlinks targeting privesc.</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell">/Users/Shared</div>
+        <div class="detect-cell">World-readable and writable. Common installer staging area.</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell">/Library/Application Support</div>
+        <div class="detect-cell">Admin-writable. Targeted when privileged components trust app bundles.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── USAGE ──────────────────────────────────────────────────────────── -->
+  <section class="section" id="usage">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <h2>Usage</h2>
+    </div>
+
+    <h3>Requirements</h3>
+    <p>macOS 12+ &nbsp;·&nbsp; Python 3.10+ &nbsp;·&nbsp; Xcode Command Line Tools (<code style="font-family:var(--mono);font-size:0.8em;color:var(--amber)">nm</code>, <code style="font-family:var(--mono);font-size:0.8em;color:var(--amber)">otool</code>, <code style="font-family:var(--mono);font-size:0.8em;color:var(--amber)">codesign</code>, <code style="font-family:var(--mono);font-size:0.8em;color:var(--amber)">strings</code>). Root required for runtime monitoring only.</p>
+
+    <div class="code-block"><span class="code-tag">SHELL</span><span class="comment"># Full scan — all modules, JSON report output</span>
+<span class="cmd">sudo</span> python3 pathwatch.py <span class="flag">--output</span> <span class="path">report.json</span>
+
+<span class="comment"># Static + XPC analysis only (no root required)</span>
+python3 pathwatch.py <span class="flag">--mode</span> static
+python3 pathwatch.py <span class="flag">--mode</span> xpc
+
+<span class="comment"># Runtime monitor — 60 second window</span>
+<span class="cmd">sudo</span> python3 pathwatch.py <span class="flag">--mode</span> runtime <span class="flag">--duration</span> 60
+
+<span class="comment"># Single binary deep-dive</span>
+python3 pathwatch.py <span class="flag">--mode</span> static <span class="flag">--binary</span> <span class="path">/Library/PrivilegedHelperTools/com.vendor.helper</span>
+
+<span class="comment"># Targeted process trace (pathwatch-trace.py)</span>
+<span class="cmd">sudo</span> python3 pathwatch-trace.py <span class="flag">--name</span> installd <span class="flag">--duration</span> 60
+<span class="cmd">sudo</span> python3 pathwatch-trace.py <span class="flag">--pid</span> 1234 <span class="flag">--duration</span> 30</div>
+
+    <h3>Finding Severity Interpretation</h3>
+    <div class="detect-grid">
+      <div class="detect-row">
+        <div class="detect-cell">Severity</div>
+        <div class="detect-cell">Action required</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell"><span class="sev sev-critical">CRITICAL</span> CRITICAL</div>
+        <div class="detect-cell">Immediate manual review. Confirmed dangerous pattern in root-context binary with attacker-reachable path.</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell"><span class="sev sev-high">HIGH</span> HIGH</div>
+        <div class="detect-cell">Manual triage required. API pattern is dangerous; exploitability depends on whether path input is attacker-influenced.</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell"><span class="sev sev-medium">MED</span> MEDIUM</div>
+        <div class="detect-cell">Suspicious — requires context. May be safe due to call site. Trace with pathwatch-trace.py during normal operation.</div>
+      </div>
+      <div class="detect-row">
+        <div class="detect-cell"><span class="sev sev-low">LOW</span> LOW</div>
+        <div class="detect-cell">Hygiene issue. Low exploitation likelihood but worth tracking in a hardening programme.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── WORKFLOW ───────────────────────────────────────────────────────── -->
+  <section class="section" id="workflow">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <h2>Triage Workflow</h2>
+    </div>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-content">
+          <div class="step-title">Full Scan</div>
+          <div class="step-body">Run <code>sudo python3 pathwatch.py --output report.json</code>. Review the JSON report for HIGH/CRITICAL findings. Static analysis will over-flag — treat the output as a prioritised triage queue, not a confirmed vuln list.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-content">
+          <div class="step-title">Targeted Trace</div>
+          <div class="step-body">For each HIGH/CRITICAL binary, run <code>pathwatch-trace.py --name &lt;process&gt;</code> while triggering the relevant operation (app install, software update, VPN connect, privileged action). Watch for TOCTOU windows in the output.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-content">
+          <div class="step-title">Confirm Path Origin</div>
+          <div class="step-body">If a TOCTOU window is observed, determine whether the path originates from attacker-controllable input: XPC parameter, environment variable, user-supplied file, or world-writable staging location. No attacker control = no exploitable window.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-content">
+          <div class="step-title">Measure the Window</div>
+          <div class="step-body">pathwatch-trace.py reports the stat→open delta in milliseconds. A window &gt;1ms is typically exploitable via a race thread. Document: binary, syscall sequence, path, window duration, attacker control vector.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-content">
+          <div class="step-title">Report</div>
+          <div class="step-body">Structure findings with: affected binary, CWE reference, CVSS vector, TOCTOU window duration (ms), attacker-controlled path evidence, and remediation (fstat(fd), O_NOFOLLOW, realpath() canonicalisation, atomic rename). Cross-reference against Apple's patched version matrix.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── LIMITATIONS ────────────────────────────────────────────────────── -->
+  <section class="section" id="limitations">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <h2>Known Limitations</h2>
+    </div>
+
+    <ul class="limit-list">
+      <li>Static analysis produces false positives — symbol presence is necessary but not sufficient for exploitability. A binary may use stat() and open() in a context where the path is fully trust-controlled.</li>
+      <li>fs_usage output format varies across macOS versions. O_NOFOLLOW flag extraction may be unreliable on older kernels.</li>
+      <li>SIP-protected system binaries may resist tracing. <code style="font-family:var(--mono);font-size:0.78em;color:var(--amber)">fs_usage</code> cannot observe all operations on sealed system volumes.</li>
+      <li>Hardened Runtime + library validation closes some injection vectors independent of path handling — a binary may be "safe enough" even with dangerous API patterns if code injection is impossible.</li>
+      <li>Encrypted or packed binaries (some commercial software) will not yield symbols from <code style="font-family:var(--mono);font-size:0.78em;color:var(--amber)">nm</code>. Use a disassembler (Hopper, Binary Ninja) for deeper analysis.</li>
+      <li>Runtime monitoring window is fixed-duration. Long-interval privileged operations (daily launchd jobs, update daemons) may not fire during the observation window.</li>
+      <li>No binary diffing capability — to confirm a specific CVE is patched, use BinDiff between vulnerable and patched OS versions.</li>
+    </ul>
+  </section>
+
+  <!-- ── REFERENCES ─────────────────────────────────────────────────────── -->
+  <section class="section" id="refs">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <h2>References</h2>
+    </div>
+
+    <div class="ref-grid">
+      <div class="ref-item">
+        <span class="ref-id">CVE-2026-20614</span>
+        <span class="ref-desc">Apple macOS path handling LPE — February 2026</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CVE-2021-30724</span>
+        <span class="ref-desc">CVMServer path handling → root — identical advisory language</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CVE-2023-42931</span>
+        <span class="ref-desc">loginwindow path handling → root</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CVE-2019-8513</span>
+        <span class="ref-desc">tmdiagnose unsafe privileged path construction (awk injection)</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CWE-367</span>
+        <span class="ref-desc">TOCTOU Race Condition</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CWE-61</span>
+        <span class="ref-desc">UNIX Symbolic Link Following</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CWE-22</span>
+        <span class="ref-desc">Path Traversal</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CWE-732</span>
+        <span class="ref-desc">Incorrect Permission Assignment for Critical Resource</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CAPEC-126</span>
+        <span class="ref-desc">Path Traversal</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">CAPEC-62</span>
+        <span class="ref-desc">Cross-Site Request Forgery via IMG Tag</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">Apple HT213981</span>
+        <span class="ref-desc">Secure Coding Guide — File System Access</span>
+      </div>
+      <div class="ref-item">
+        <span class="ref-id">SentinelLabs</span>
+        <span class="ref-desc">Privilege Escalation: macOS Malware and the Path to Root</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── FOOTER ─────────────────────────────────────────────────────────── -->
+  <footer>
+    <span class="footer-tool">PATHWATCH</span>
+    <div class="footer-meta">
+      Version 1.0 &nbsp;·&nbsp; CVE class: 2026-20614<br>
+      Python 3.10+ &nbsp;·&nbsp; macOS 12+ &nbsp;·&nbsp; Xcode CLT required<br>
+      Offensive Security Tooling &nbsp;·&nbsp; TLP:WHITE
+    </div>
+  </footer>
+
+</div>
+
+<script>
+  // Active nav dot on scroll
+  const dots = document.querySelectorAll('.nav-dot');
+  const sections = [...dots].map(d => document.querySelector(d.getAttribute('href')));
+
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        dots.forEach(d => d.classList.remove('active'));
+        const idx = sections.indexOf(entry.target);
+        if (idx >= 0) dots[idx].classList.add('active');
+      }
+    });
+  }, { threshold: 0.3 });
+
+  sections.forEach(s => s && obs.observe(s));
+</script>
+</body>
+</html>
